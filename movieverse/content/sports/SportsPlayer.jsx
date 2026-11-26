@@ -49,8 +49,16 @@ const SportsPlayer = ({ id }) => {
   }, [])
 
   useEffect(() => {
+    setLoading(true)
+    setError(null)
+    setEvent(null)
+    setAltUrl(null)
+    setSourceIndex(0)
+    setStreamIndex(0)
+    let cancelled = false
     getNtvsEvents()
       .then(({ live, nonLive }) => {
+        if (cancelled) return
         const all = [...live, ...nonLive]
         const found = all.find(e => String(e.id) === String(id))
         setEvent(found || null)
@@ -64,17 +72,20 @@ const SportsPlayer = ({ id }) => {
           if (altIdx >= 0) { setSourceIndex(altIdx); setStreamIndex(0) }
         }
       })
-      .catch(e => setError(e?.message || "Failed to load events"))
-      .finally(() => setLoading(false))
+      .catch(e => { if (!cancelled) setError(e?.message || "Failed to load events") })
+      .finally(() => { if (!cancelled) setLoading(false) })
+    return () => { cancelled = true }
   }, [id])
 
   // Resolve the clean full-frame Alt Stream player (see /api/sports/alt-embed).
   useEffect(() => {
-    if (!event) return
+    if (!event?.sources?.some(source => !source.url && source.source === "echo")) return
+    let cancelled = false
     fetch(`/tv/api/sports/alt-embed?id=${encodeURIComponent(event.id)}`)
       .then(res => res.json())
-      .then(data => { if (data?.url) setAltUrl(data.url) })
+      .then(data => { if (!cancelled && data?.url) setAltUrl(data.url) })
       .catch(() => {})
+    return () => { cancelled = true }
   }, [event])
 
   if (loading) return <div className="aspect-video w-full bg-[#22212c] rounded-md animate-pulse" />
@@ -89,8 +100,8 @@ const SportsPlayer = ({ id }) => {
   )
 
   const sources = buildEmbedUrls(event, embedDomain, altUrl)
-  const activeSource = sources[sourceIndex]
-  const embedUrl = activeSource?.urls[streamIndex]
+  const activeSource = sources[sourceIndex] || sources[0]
+  const embedUrl = activeSource?.urls[streamIndex] || activeSource?.urls[0]
   const isAltStream = activeSource?.label === "Alt Stream"
   // Only the main streams are unsupported on iOS; the Alt Stream may still play.
   const showIOSNotice = isIOS && !isAltStream
@@ -121,7 +132,7 @@ const SportsPlayer = ({ id }) => {
           />
         ) : (
           <div className="aspect-video w-full bg-[#1a1929] flex items-center justify-center text-slate-500">
-            No stream available for this event
+            No feeds are listed yet. Check again closer to the event start.
           </div>
         )}
 

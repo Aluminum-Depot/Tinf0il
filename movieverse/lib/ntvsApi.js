@@ -1,4 +1,4 @@
-import { DEFAULT_EMBED_DOMAIN } from "./sportsConfig"
+import { DEFAULT_EMBED_DOMAIN } from "./sportsConfig.js"
 
 // Set NEXT_PUBLIC_SPORTS_RELAY to a Cloudflare Worker URL to bypass server IP blocks.
 // Worker code: https://github.com/Aluminum-Depot/Tinf0il#sports-relay
@@ -50,6 +50,25 @@ export function buildEmbedUrls(event, embedDomain = DEFAULT_EMBED_DOMAIN, altUrl
   const results = []
 
   for (const s of event.sources || []) {
+    // Current schedules supply the actual player URL, including provider names
+    // with digits/hyphens. Keep legacy admin/echo feeds for older schedules.
+    if (s.url) {
+      try {
+        const url = new URL(s.url)
+        if (url.protocol !== "https:" || url.username || url.password ||
+            (url.port && url.port !== "443") ||
+            !["embed.st", "embedstreams.top", "embedsports.top", "taifood-blog.asia"].includes(url.hostname) ||
+            !url.pathname.startsWith("/embed/")) continue
+        if (!results.some(result => result.urls.includes(url.href))) {
+          results.push({
+            label: /_540p(?:$|[?#])/.test(url.href) ? "Stream 540p" : `Stream ${results.length + 1}`,
+            type: "iframe",
+            urls: [url.href],
+          })
+        }
+      } catch {}
+      continue
+    }
     if (s.source === "admin") {
       results.push({
         label: "Stream",
