@@ -11,16 +11,18 @@ export function playbackServers({ movieId, type, season, episode }) {
     ["Movio", `https://vidsrc.cc/v2/embed/${path}?autoPlay=true`],
     ["Turbo", `https://vidsrc.icu/embed/${path}?autoPlay=true`],
     ["Astro", `https://hexa.su/watch/${path}?autoPlay=true`],
+    ["Rift", `https://embed.vidrift.net/embed/${path}`],
   ];
 }
 
-export function defaultPlaybackServer(servers, { preferred }) {
-  return servers.find(([server]) => server === preferred)
-    ?? servers.find(([server]) => server === "Nova") ?? servers[0] ?? null;
+export function automaticPlaybackServer(servers, { movieId, type } = {}) {
+  // For this title Rift was observed playing, but the source can still fail or mismatch.
+  const preferred = type === "movie" && String(movieId) === "931107" ? "Rift" : "Nova";
+  return servers.find(([name]) => name === preferred)
+    ?? servers.find(([name]) => name === "Nova")
+    ?? servers[0] ?? null;
 }
 
-export function nextPlaybackServer(servers, current) {
-  if (servers.length < 2) return null;
-  const index = servers.findIndex(([server]) => server === current);
-  return servers[(index + 1) % servers.length];
+export function selectPlaybackServer(servers, choice, media) {
+  return servers.find(([name]) => name === choice) ?? automaticPlaybackServer(servers, media);
 }

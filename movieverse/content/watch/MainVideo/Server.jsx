@@ -2,72 +2,59 @@
 
 import React, { useEffect, useMemo } from "react";
 import { useWatchContext } from "@/context/Watch";
-import { defaultPlaybackServer, nextPlaybackServer, playbackServers } from "./servers.mjs";
-
+import { playbackServers, selectPlaybackServer } from "./servers.mjs";
 
 const Server = () => {
-  const { MovieId, setWatchInfo, watchInfo, MovieInfo, episode, episodes, season } =
+  const { MovieId, MovieInfo, season, episode, episodes, watchInfo, setWatchInfo } =
     useWatchContext();
-
   const type = MovieInfo?.type;
+  const scope = `${type}:${MovieId}:${season}:${episode}`;
   const servers = useMemo(
     () => playbackServers({ movieId: MovieId, type, season, episode }),
     [MovieId, type, season, episode]
   );
-
-  const changeServer = (item, remember = true) => {
-    if (!item) return;
-    const [serverName, url] = item;
-    setWatchInfo(prev => ({ ...prev, url, iframe: true, loading: false, serverName }));
-    if (remember) {
-      try { localStorage.setItem("preferredServer", serverName); } catch {}
-    }
-  };
+  const choice = watchInfo?.serverScope === scope ? (watchInfo.serverChoice ?? "auto") : "auto";
+  const selected = selectPlaybackServer(servers, choice, { movieId: MovieId, type });
+  const activeName = selected?.[0];
+  const url = selected?.[1];
+  const watchdata = episodes.find(ep => ep.episode_number === episode);
 
   useEffect(() => {
-    let preferred;
-    try { preferred = localStorage.getItem("preferredServer"); } catch {}
-    const selected = defaultPlaybackServer(servers, { movieId: MovieId, type, preferred });
-    if (!selected) return;
-    const [serverName, url] = selected;
-    const watchdata = episodes.find(ep => ep.episode_number === episode);
-    setWatchInfo(prev => ({ ...prev, url, iframe: true, loading: false, serverName, watchdata }));
-  }, [MovieId, type, episode, episodes, servers, setWatchInfo]);
+    if (!url) return;
+    setWatchInfo(prev => {
+      if (prev.serverScope === scope && prev.serverChoice === choice &&
+          prev.url === url && prev.watchdata === watchdata) return prev;
+      return { ...prev, url, iframe: true, loading: false, serverName: activeName,
+        serverScope: scope, serverChoice: choice, watchdata };
+    });
+  }, [url, activeName, scope, choice, watchdata, setWatchInfo]);
 
-  const next = nextPlaybackServer(servers, watchInfo?.serverName);
+  const changeServer = (event) => {
+    const nextChoice = event.target.value;
+    const next = selectPlaybackServer(servers, nextChoice, { movieId: MovieId, type });
+    if (!next) return;
+    const [serverName, nextUrl] = next;
+    setWatchInfo(prev => ({ ...prev, url: nextUrl, iframe: true, loading: false,
+      serverName, serverScope: scope, serverChoice: nextChoice, watchdata }));
+  };
+
+  if (!selected) return null;
   return (
-    <div className="w-full flex flex-col gap-1">
-      <div className="bg-[#323044] h-full w-full px-4 flex items-center gap-8 max-[880px]:py-2 max-[515px]:flex-col max-[515px]:gap-5">
-        <div>Server</div>
-
-        <div className="flex gap-2 flex-wrap max-[515px]:justify-center">
-          {servers.map((item) => (
-            <button
-              type="button"
-              aria-pressed={watchInfo?.serverName === item[0]}
-              key={item[0]}
-              onClick={() => changeServer(item)}
-              style={{
-                background:
-                  watchInfo?.serverName === item[0] ? "#4a446c" : undefined,
-              }}
-              className="px-4 py-[6px] text-[15px] bg-[#413d57] hover:bg-[#4a446c] border border-[#5b5682] rounded-md cursor-pointer"
-            >
-              {item[0]}
-            </button>
-          ))}
-          {next && (
-            <button type="button" className="px-3 py-1 underline" onClick={() => changeServer(next, false)}>
-              Try next server
-            </button>
-          )}
-        </div>
-      </div>
-
-      <div className="bg-[#2a2838] px-4 py-2 flex items-center gap-2 text-amber-400/80 text-xs">
-        <span>⚠</span>
-        <span>If playback stalls or a source is unavailable, try the next server. Availability varies by title and server.</span>
-      </div>
+    <div className="flex w-full flex-col gap-1 bg-[#323044] px-3 py-2 text-sm text-white">
+      <label className="flex flex-wrap items-center gap-2">
+        <span>Playback server</span>
+        <select value={choice} onChange={changeServer}
+          className="max-w-full rounded border border-[#5b5682] bg-[#413d57] px-2 py-1">
+          <option value="auto">Auto</option>
+          {servers.map(([name]) => <option key={name} value={name}>{name}</option>)}
+        </select>
+        {choice === "auto" && <span className="text-slate-300">Using {activeName}</span>}
+      </label>
+      {activeName === "Rift" && (
+        <p className="text-xs text-amber-200">
+          Rift may open pop-ups or return the wrong video. Switch servers if this happens.
+        </p>
+      )}
     </div>
   );
 };
