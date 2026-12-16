@@ -1,5 +1,3 @@
-const VIDRIFT = "Rift";
-
 export function playbackServers({ movieId, type, season, episode }) {
   if (!/^[1-9]\d*$/.test(String(movieId))) return [];
   const id = String(movieId);
@@ -13,13 +11,11 @@ export function playbackServers({ movieId, type, season, episode }) {
     ["Movio", `https://vidsrc.cc/v2/embed/${path}?autoPlay=true`],
     ["Turbo", `https://vidsrc.icu/embed/${path}?autoPlay=true`],
     ["Astro", `https://hexa.su/watch/${path}?autoPlay=true`],
-    [VIDRIFT, `https://embed.vidrift.net/embed/${path}`],
   ];
 }
 
-export function defaultPlaybackServer(servers, { movieId, type, preferred }) {
-  const name = (type === "movie" && String(movieId) === "931107") ? VIDRIFT : preferred;
-  return servers.find(([server]) => server === name)
+export function defaultPlaybackServer(servers, { preferred }) {
+  return servers.find(([server]) => server === preferred)
     ?? servers.find(([server]) => server === "Nova") ?? servers[0] ?? null;
 }
 

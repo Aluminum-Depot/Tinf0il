@@ -3,11 +3,11 @@ import test from "node:test";
 import { defaultPlaybackServer, nextPlaybackServer, playbackServers } from "./servers.mjs";
 
 const line = { movieId: "931107", type: "movie" };
-test("The Line starts on the verified extra server even with an old default", () => {
+test("The Line excludes Rift and falls back from older saved Rift preferences", () => {
   const servers = playbackServers(line);
-  assert.equal(servers.length, 6);
-  assert.deepEqual(defaultPlaybackServer(servers, { ...line, preferred: "Nova" }),
-    ["Rift", "https://embed.vidrift.net/embed/movie/931107"]);
+  assert.equal(servers.length, 5);
+  assert.equal(servers.some(([name]) => name === "Rift"), false);
+  assert.equal(defaultPlaybackServer(servers, { ...line, preferred: "Rift" })[0], "Nova");
 });
 test("other films retain saved provider and Nova default", () => {
   const args = { type: "movie", movieId: 278 };
@@ -18,9 +18,9 @@ test("other films retain saved provider and Nova default", () => {
 test("TV season zero and episode switching retain distinct paths", () => {
   const args = { type: "tv", movieId: 931107, season: 0, episode: 1 };
   const servers = playbackServers(args);
-  assert.equal(servers.at(-1)[1], "https://embed.vidrift.net/embed/tv/931107/0/1");
-  assert.equal(playbackServers({ ...args, episode: 2 }).at(-1)[1],
-    "https://embed.vidrift.net/embed/tv/931107/0/2");
+  assert.equal(servers[0][1], "https://vidlink.pro/tv/931107/0/1?player=jw");
+  assert.equal(playbackServers({ ...args, episode: 2 })[0][1],
+    "https://vidlink.pro/tv/931107/0/2?player=jw");
   assert.equal(defaultPlaybackServer(servers, { ...args, preferred: "Nova" })[0], "Nova");
 });
 test("invalid path parts and empty menus are handled", () => {
@@ -29,14 +29,14 @@ test("invalid path parts and empty menus are handled", () => {
   assert.equal(defaultPlaybackServer([], line), null);
   assert.equal(nextPlaybackServer([], "Rift"), null);
 });
-test("next server wraps and visits all six options", () => {
+test("next server wraps and visits all five options", () => {
   const servers = playbackServers(line);
-  let name = "Rift";
+  let name = "Nova";
   const walked = [];
   for (let i = 0; i < servers.length; i++) {
     name = nextPlaybackServer(servers, name)[0];
     walked.push(name);
   }
-  assert.equal(new Set(walked).size, 6);
-  assert.equal(name, "Rift");
+  assert.equal(new Set(walked).size, 5);
+  assert.equal(name, "Nova");
 });
