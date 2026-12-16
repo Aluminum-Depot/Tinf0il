@@ -4,14 +4,55 @@ import { useWatchContext } from "@/context/Watch";
 import EpInfo from "./EpInfo";
 import Option from "./Option"
 import Server from "./Server";
+import { nextAttempt, playbackScope, playbackStorage, playbackSignal, recordServer } from "./failover.mjs";
 import { findMovieFromCollection } from "@/firebase/movies";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useUserInfoContext } from "@/context/UserInfoContext";
 import { useWatchSettingContext } from "@/context/WatchSetting";
 import { AnimatePresence, motion } from "framer-motion"
 
 const MainVideo = () => {
-  const { MovieInfo, watchInfo, episode } = useWatchContext();
+  const { MovieId, MovieInfo, watchInfo, setWatchInfo, season, episode } = useWatchContext();
+  const type = MovieInfo?.type;
+  const media = useMemo(() => ({ movieId: MovieId, type, season, episode }),
+    [MovieId, type, season, episode]);
+  const scope = playbackScope(media);
+  const frameRef = useRef(null);
+  const url = watchInfo?.serverScope === scope ? watchInfo.url : null;
+  const server = watchInfo?.serverName;
+  const auto = watchInfo?.serverChoice === "auto" && Boolean(url);
+  const exhausted = watchInfo?.serversExhausted;
+  const failed = useCallback(() => {
+    if (!auto || exhausted) return;
+    recordServer(playbackStorage(), scope, server, false);
+    setWatchInfo(prev => {
+      if (prev.serverScope !== scope || prev.url !== url || prev.serverChoice !== "auto" ||
+          prev.serversExhausted) return prev;
+      const { next, failed: failedServers } = nextAttempt(prev.serverOrder, prev.failedServers, server);
+      return next ? { ...prev, serverName: next[0], url: next[1], failedServers }
+        : { ...prev, failedServers, serversExhausted: true };
+    });
+  }, [auto, exhausted, scope, server, url, setWatchInfo]);
+  useEffect(() => {
+    if (!url || exhausted) return;
+    let lastTime = null;
+    let saved = false;
+    const onMessage = event => {
+      const signal = playbackSignal(event, frameRef.current?.contentWindow, server, url, media);
+      if (signal?.type === "failed") {
+        failed();
+      } else if (signal?.type === "progress") {
+        const advance = lastTime === null ? 0 : signal.currentTime - lastTime;
+        if (!saved && advance > 0 && advance <= 15) {
+          recordServer(playbackStorage(), scope, server, true);
+          saved = true;
+        }
+        lastTime = signal.currentTime;
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [url, server, media, scope, failed, exhausted]);
   const { watchSetting, setWatchSetting } = useWatchSettingContext()
   const { userInfo, isUserLoggedIn } = useUserInfoContext()
   const [isMovieExists, setIsMovieExists] = useState({})
@@ -31,16 +72,23 @@ const MainVideo = () => {
 
   return (
     <div className="w-full bg-[#22212c] rounded-md p-2 !pb-0 flex flex-col">
-      <iframe
-        key={watchInfo?.url}
-        src={watchInfo?.url}
+      {url && <iframe
+        ref={frameRef}
+        key={url}
+        src={url}
+        onError={failed}
         className="aspect-video z-30"
         allowFullScreen
         loading="lazy"
         frameBorder="0"
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
         title={MovieInfo?.title || MovieInfo?.name || MovieInfo?.original_name || MovieInfo?.original_title}
-      />
+      />}
+      {auto && !exhausted && (
+        <button type="button" onClick={failed} className="self-end px-2 py-1 text-xs text-slate-300 underline">
+          Wrong video or not playing?
+        </button>
+      )}
 
       <Option isMovieExists={isMovieExists} />
 

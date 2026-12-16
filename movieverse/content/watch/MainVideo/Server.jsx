@@ -2,43 +2,50 @@
 
 import React, { useEffect, useMemo } from "react";
 import { useWatchContext } from "@/context/Watch";
-import { playbackServers, selectPlaybackServer } from "./servers.mjs";
+import { playbackServers } from "./servers.mjs";
+import { orderedServers, playbackScope, playbackStorage, rememberedServer } from "./failover.mjs";
 
 const Server = () => {
   const { MovieId, MovieInfo, season, episode, episodes, watchInfo, setWatchInfo } =
     useWatchContext();
   const type = MovieInfo?.type;
-  const scope = `${type}:${MovieId}:${season}:${episode}`;
+  const media = useMemo(() => ({ movieId: MovieId, type, season, episode }),
+    [MovieId, type, season, episode]);
+  const scope = playbackScope(media);
   const servers = useMemo(
     () => playbackServers({ movieId: MovieId, type, season, episode }),
     [MovieId, type, season, episode]
   );
   const choice = watchInfo?.serverScope === scope ? (watchInfo.serverChoice ?? "auto") : "auto";
-  const selected = selectPlaybackServer(servers, choice, { movieId: MovieId, type });
-  const activeName = selected?.[0];
-  const url = selected?.[1];
   const watchdata = episodes.find(ep => ep.episode_number === episode);
-
+  // Choose the initial source after mount, then let Auto keep its per-view retry order.
   useEffect(() => {
-    if (!url) return;
+    const order = orderedServers(servers, media, rememberedServer(playbackStorage(), scope));
+    if (!order.length) return;
     setWatchInfo(prev => {
-      if (prev.serverScope === scope && prev.serverChoice === choice &&
-          prev.url === url && prev.watchdata === watchdata) return prev;
-      return { ...prev, url, iframe: true, loading: false, serverName: activeName,
-        serverScope: scope, serverChoice: choice, watchdata };
+      if (prev.serverScope === scope && prev.url) {
+        return prev.watchdata === watchdata ? prev : { ...prev, watchdata };
+      }
+      const [serverName, url] = order[0];
+      return { ...prev, url, iframe: true, loading: false, serverName,
+        serverScope: scope, serverChoice: "auto", serverOrder: order, failedServers: [],
+        serversExhausted: false, watchdata };
     });
-  }, [url, activeName, scope, choice, watchdata, setWatchInfo]);
+  }, [servers, media, scope, watchdata, setWatchInfo]);
 
   const changeServer = (event) => {
     const nextChoice = event.target.value;
-    const next = selectPlaybackServer(servers, nextChoice, { movieId: MovieId, type });
+    const order = orderedServers(servers, media, rememberedServer(playbackStorage(), scope));
+    const next = nextChoice === "auto" ? order[0] : servers.find(([name]) => name === nextChoice);
     if (!next) return;
-    const [serverName, nextUrl] = next;
-    setWatchInfo(prev => ({ ...prev, url: nextUrl, iframe: true, loading: false,
-      serverName, serverScope: scope, serverChoice: nextChoice, watchdata }));
+    const [serverName, url] = next;
+    setWatchInfo(prev => ({ ...prev, url, iframe: true, loading: false,
+      serverName, serverScope: scope, serverChoice: nextChoice, serverOrder: order,
+      failedServers: [], serversExhausted: false, watchdata }));
   };
 
-  if (!selected) return null;
+  const activeName = watchInfo?.serverScope === scope ? watchInfo.serverName : null;
+  if (!activeName) return null;
   return (
     <div className="flex w-full flex-col gap-1 bg-[#323044] px-3 py-2 text-sm text-white">
       <label className="flex flex-wrap items-center gap-2">
@@ -48,11 +55,18 @@ const Server = () => {
           <option value="auto">Auto</option>
           {servers.map(([name]) => <option key={name} value={name}>{name}</option>)}
         </select>
-        {choice === "auto" && <span className="text-slate-300">Using {activeName}</span>}
+        {choice === "auto" && activeName && (
+          <span aria-live="polite" className="text-slate-300">
+            {watchInfo.serversExhausted ? "No more automatic options" : `Using ${activeName}`}
+          </span>
+        )}
       </label>
       {activeName === "Rift" && (
         <p className="text-xs text-amber-200">
-          Rift may open pop-ups or return the wrong video. Switch servers if this happens.
+          Rift may open pop-ups or return the wrong video.{" "}
+          {choice === "auto" && !watchInfo.serversExhausted
+            ? "Use “Wrong video or not playing?” if this happens."
+            : "Choose a different server if this happens."}
         </p>
       )}
     </div>
@@ -60,3 +74,4 @@ const Server = () => {
 };
 
 export default Server;
+
