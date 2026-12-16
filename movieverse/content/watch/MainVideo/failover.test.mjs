@@ -95,3 +95,13 @@ test("dropdown puts observed playback first, then unknown and explicitly failed 
   assert.equal(ordered.at(-1)[0], "Nova");
   assert.equal(ordered.length, options.length);
 });
+
+test("Auto can try the added movie fallbacks without changing the startup probes", () => {
+  const options = playbackServers({ ...movie, imdbId: "tt10092170" });
+  const order = orderedServers(options, movie);
+  assert.equal(startupSelection(order).selected[0], "Quantum");
+  assert.equal(startupSelection(order, ["Quantum"]).selected[0], "Rift");
+  const first = nextAttempt(order, ["Quantum", "Nova"], "Rift");
+  assert.equal(first.next[0], "AutoEmbed");
+  assert.equal(nextAttempt(order, first.failed, "AutoEmbed").next[0], "Videasy");
+});

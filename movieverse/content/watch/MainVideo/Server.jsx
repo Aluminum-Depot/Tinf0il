@@ -9,12 +9,13 @@ const Server = () => {
   const { MovieId, MovieInfo, season, episode, episodes, watchInfo, setWatchInfo } =
     useWatchContext();
   const type = MovieInfo?.type;
+  const imdbId = MovieInfo?.imdb_id;
   const media = useMemo(() => ({ movieId: MovieId, type, season, episode }),
     [MovieId, type, season, episode]);
   const scope = playbackScope(media);
   const servers = useMemo(
-    () => playbackServers({ movieId: MovieId, type, season, episode }),
-    [MovieId, type, season, episode]
+    () => playbackServers({ movieId: MovieId, type, season, episode, imdbId }),
+    [MovieId, type, season, episode, imdbId]
   );
   const choice = watchInfo?.serverScope === scope ? (watchInfo.serverChoice ?? "auto") : "auto";
   const watchdata = episodes.find(ep => ep.episode_number === episode);
