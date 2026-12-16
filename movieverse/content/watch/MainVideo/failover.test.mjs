@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { playbackServers } from "./servers.mjs";
 import { playbackScope, orderedServers, nextAttempt, rememberedServer, recordServer,
-  playbackStorage, playbackSignal } from "./failover.mjs";
+  playbackStorage, playbackSignal, rankPlaybackServers, startupSelection } from "./failover.mjs";
 
 const movie = { movieId: 931107, type: "movie" };
 const episode = { movieId: 42, type: "tv", season: 2, episode: 3 };
@@ -12,14 +12,15 @@ const riftURL = rift + "/embed/movie/931107";
 const riftData = { tmdbId: "931107", mediaType: "movie" };
 const message = (data, props = {}) => ({ source: frame, origin: rift, data, ...props });
 
-test("The Line starts with Rift; observed failure moves to a new candidate", () => {
+test("The Line uses the same startup checks and skips a provider that reported failure", () => {
   const order = orderedServers(playbackServers(movie), movie);
-  assert.equal(order[0][0], "Rift");
+  assert.equal(startupSelection(order).selected[0], "Quantum");
+  assert.equal(startupSelection(order, ["Quantum"]).selected[0], "Rift");
   const failed = playbackSignal(message({ ...riftData, type: "vidrift:wont-play" }),
     frame, "Rift", riftURL, movie);
   assert.deepEqual(failed, { type: "failed" });
   const attempt = nextAttempt(order, [], "Rift");
-  assert.equal(attempt.next[0], "Quantum");
+  assert.equal(attempt.next[0], "Nova");
   assert.deepEqual(attempt.failed, ["Rift"]);
 });
 
@@ -75,4 +76,22 @@ test("Rift rejects another TV episode; Quantum needs its documented progress pay
   assert.deepEqual(playbackSignal(qEvent, frame, "Quantum", qOrigin + "/tv/42/2/3", episode),
     { type: "progress", currentTime: 5 });
   assert.equal(playbackSignal(qEvent, frame, "Nova", qOrigin + "/tv/42/2/3", episode), null);
+});
+
+test("same probes for every title; timeout is not failure, so the normal fallback remains", () => {
+  for (const media of [movie, episode]) {
+    const order = orderedServers(playbackServers(media), media);
+    assert.equal(startupSelection(order).selected[0], "Quantum");
+    assert.equal(startupSelection(order, ["Quantum"]).selected[0], "Rift");
+    assert.equal(startupSelection(order, ["Quantum", "Rift"]).selected[0], "Nova");
+    assert.equal(startupSelection(order, ["Quantum", "Rift"]).checking, false);
+  }
+});
+
+test("dropdown puts observed playback first, then unknown and explicitly failed last", () => {
+  const options = playbackServers(movie);
+  const ordered = rankPlaybackServers(options, "Rift", ["Nova"]);
+  assert.equal(ordered[0][0], "Rift");
+  assert.equal(ordered.at(-1)[0], "Nova");
+  assert.equal(ordered.length, options.length);
 });

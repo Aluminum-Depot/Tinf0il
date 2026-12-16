@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { playbackServers, automaticPlaybackServer, selectPlaybackServer } from "./servers.mjs";
 
 const line = { movieId: "931107", type: "movie" };
-test("Auto starts The Line on Rift; manual choice still works", () => {
+test("The Line shares the generic unverified default; manual choice still works", () => {
   const options = playbackServers(line);
   assert.equal(options.length, 6);
-  assert.deepEqual(automaticPlaybackServer(options, line), ["Rift", "https://embed.vidrift.net/embed/movie/931107"]);
+  assert.deepEqual(automaticPlaybackServer(options, line), ["Nova", "https://vidfast.pro/movie/931107?autoPlay=true"]);
   assert.equal(selectPlaybackServer(options, "Astro", line)[0], "Astro");
 });
 test("another movie defaults to Nova and can explicitly choose Rift", () => {
@@ -22,7 +22,8 @@ test("TV uses episode-specific URLs and does not inherit the movie override", ()
   assert.equal(selectPlaybackServer(options, "Rift", args)[1], "https://embed.vidrift.net/embed/tv/931107/0/2");
 });
 test("unknown selections fall back; invalid identifiers yield no options", () => {
-  assert.equal(selectPlaybackServer(playbackServers(line), "missing", line)[0], "Rift");
+  assert.equal(selectPlaybackServer(playbackServers(line), "missing", line)[0], "Nova");
   assert.deepEqual(playbackServers({ ...line, movieId: "../931107" }), []);
   assert.equal(selectPlaybackServer([], "auto", line), null);
 });
+

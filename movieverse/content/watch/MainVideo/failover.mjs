@@ -62,3 +62,19 @@ export function playbackSignal(event, frame, name, url, media) {
       currentTime <= 0 || currentTime > duration) return null;
   return { type: "progress", currentTime };
 }
+
+export const startupCandidates = ["Quantum", "Rift"];
+export const startupBudget = { Quantum: 5000, Rift: 12000 };
+
+export function rankPlaybackServers(options, verified, failed = []) {
+  const rank = name => name === verified ? 0 : failed.includes(name) ? 2 : 1;
+  return [...options].sort(([a], [b]) => rank(a) - rank(b));
+}
+
+export function startupSelection(order, attempted = [], failed = []) {
+  const probe = startupCandidates.filter(name => !attempted.includes(name) && !failed.includes(name))
+    .map(name => order.find(([n]) => n === name)).find(Boolean);
+  if (probe) return { selected: probe, checking: true };
+  // Silence is inconclusive: keep the normal fallback, and don't blacklist silent players.
+  return { selected: order.find(([name]) => !failed.includes(name)) ?? null, checking: false };
+}

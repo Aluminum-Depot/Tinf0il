@@ -15,14 +15,12 @@ export function playbackServers({ movieId, type, season, episode }) {
   ];
 }
 
-export function automaticPlaybackServer(servers, { movieId, type } = {}) {
-  // For this title Rift was observed playing, but the source can still fail or mismatch.
-  const preferred = type === "movie" && String(movieId) === "931107" ? "Rift" : "Nova";
-  return servers.find(([name]) => name === preferred)
-    ?? servers.find(([name]) => name === "Nova")
+export function automaticPlaybackServer(servers) {
+  return servers.find(([name]) => name === "Nova")
     ?? servers[0] ?? null;
 }
 
 export function selectPlaybackServer(servers, choice, media) {
   return servers.find(([name]) => name === choice) ?? automaticPlaybackServer(servers, media);
 }
+
